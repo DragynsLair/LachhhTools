@@ -42,7 +42,7 @@ package com.giveawaytool.meta {
 			text1 = obj["text1"];
 			text2 = obj["text2"];
 			channelToLoad = obj["channelToLoad"];
-			if(obj["autoChatAdd"]) autoChatAdd = obj["autoChatAdd"];
+			if(obj["autoChatAdd"] != null) autoChatAdd = obj["autoChatAdd"]; // "if(obj[...])" never restored false
 			if(obj["autoChatAddCmd"]) autoChatAddCmd = obj["autoChatAddCmd"];
 			
 			metaAnimation.decode(obj["metaAnimation"]);

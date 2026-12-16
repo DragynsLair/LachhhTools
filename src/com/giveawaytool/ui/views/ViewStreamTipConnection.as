@@ -1,5 +1,4 @@
 package com.giveawaytool.ui.views {
-	import mx.utils.StringUtil;
 	import com.lachhh.lachhhengine.VersionInfo;
 	import com.giveawaytool.io.DonationSourceConnection;
 	import com.giveawaytool.meta.donations.MetaDonationSourceConnection;
@@ -42,8 +41,8 @@ package com.giveawaytool.ui.views {
 		}
 
 		private function onApply() : void {
-			metaConnection.clientId = StringUtil.trim(uiSettings.clientIdTxt.text);
-			metaConnection.accessToken = StringUtil.trim(uiSettings.accessTokenTxt.text);
+			metaConnection.clientId = String(uiSettings.clientIdTxt.text).replace(/^\s+|\s+$/g, "");
+			metaConnection.accessToken = String(uiSettings.accessTokenTxt.text).replace(/^\s+|\s+$/g, "");
 			
 			if(onNewSettings) onNewSettings.call();
 		}

@@ -64,6 +64,10 @@ package com.giveawaytool.components {
 			
 			logicVIPAccess = actor.addComponent(new LogicVIPAccess()) as LogicVIPAccess;
 
+			// Giveaway entries work without a Twitch login: read the saved channel's chat anonymously.
+			// Logging in later replaces this with a logged-in connection (see onConectedToTwitch).
+			if(!TwitchConnection.isLoggedIn()) logicListenToChat.quickConnect();
+
 			refreshIfIsLive();
 		}
 		

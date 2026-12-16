@@ -1,0 +1,3 @@
+# Local build output and signing certificate (see BUILDING.md)
+build/
+cert.p12

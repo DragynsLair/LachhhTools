@@ -1,4 +1,5 @@
 package com.giveawaytool.ui {
+	import com.giveawaytool.components.LogicTwitchChat;
 	import com.giveawaytool.io.twitch.TwitchConnection;
 	import com.lachhh.flash.ui.ButtonSelect;
 	import com.lachhh.lachhhengine.ui.UIBase;
@@ -31,13 +32,15 @@ package com.giveawaytool.ui {
 		override public function refresh() : void {
 			super.refresh();
 			
-			visual.visible = TwitchConnection.isLoggedIn();
+			// Also shown when reading a channel's chat without logging in (giveaway entries).
+			visual.visible = TwitchConnection.isLoggedIn() || LogicTwitchChat.getSavedChannel() != "";
 			 
 			if(!isConnected()) {
 				chatTxt.text = "CHAT OFFLINE";
 				chatTxt.textColor = 0xCC0000;
 			} else {
-				chatTxt.text = "Connected to chat";
+				var chat:LogicTwitchChat = UI_Menu.instance.logicNotification.logicListenToChat;
+				chatTxt.text = chat.isAnonymous() ? "Reading #" + chat.getChannelName() : "Connected to chat";
 				chatTxt.textColor = 0x00CC00;
 			}
 			retryBtn.deselect();
