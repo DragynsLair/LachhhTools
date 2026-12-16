@@ -1,5 +1,5 @@
 package com.lachhh.flash {
-	import air.update.utils.VersionUtils;
+	import com.lachhh.flash.AppVersion;
 	import com.lachhh.flash.debug.DebugScreen;
 	import com.lachhh.io.Callback;
 
@@ -32,7 +32,7 @@ package com.lachhh.flash {
 		static public function addRightClickMenu(sprite:Sprite):void {
 			_ciBerzerkStudio = new ContextMenuItemWithCallback("Developed by Berzerk Studio", new Callback(onBerzerkStudio, RightClickMenu, null));
 			_ciDebug = new ContextMenuItemWithCallback("Show Lachhh debug",   new Callback(OnDebug, RightClickMenu, null));
-			_ciVersionInfo = new ContextMenuItemWithCallback(VersionUtils.getApplicationVersion(), new Callback(OnDebug, RightClickMenu, null));
+			_ciVersionInfo = new ContextMenuItemWithCallback(AppVersion.getApplicationVersion(), new Callback(OnDebug, RightClickMenu, null));
 			
 			_menusHidden = new ContextMenu();
 			_menusHidden.hideBuiltInItems();

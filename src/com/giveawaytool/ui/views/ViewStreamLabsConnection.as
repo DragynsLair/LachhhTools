@@ -8,7 +8,6 @@ package com.giveawaytool.ui.views {
 	import com.lachhh.lachhhengine.ui.UIBase;
 	import com.lachhh.lachhhengine.ui.views.ViewBase;
 
-	import mx.utils.StringUtil;
 
 	import flash.display.DisplayObject;
 	import flash.display.MovieClip;

@@ -10,13 +10,13 @@ package com.giveawaytool.ui.views {
 	import com.giveawaytool.ui.UI_GiveawayMenu;
 	import com.lachhh.flash.ui.ButtonSelect;
 	import com.lachhh.io.Callback;
-	import com.lachhh.lachhhengine.DataManager;
 	import com.lachhh.lachhhengine.ui.UIBase;
 	import com.lachhh.lachhhengine.ui.views.ViewBase;
 
 	import flash.display.DisplayObject;
 	import flash.display.MovieClip;
 	import flash.events.FocusEvent;
+	import flash.geom.Rectangle;
 	import flash.text.TextField;
 
 	/**
@@ -28,17 +28,25 @@ package com.giveawaytool.ui.views {
 
 		public function ViewGiveawayAddParticipants(pScreen : UIBase, pVisual : DisplayObject) {
 			super(pScreen, pVisual);
-			new ViewNeedToBeOnline(screen, needOnlineMc1);
-			new ViewNeedToBeOnline(screen, needOnlineMc2);
-			new ViewNeedToBeOnline(screen, needOnlineMc3);
-			new ViewNeedToBeOnline(screen, needOnlineMc4);
-			new ViewNeedToBeOnline(screen, needOnlineMc5);
-			new ViewNeedToBeOnline(screen, needOnlineMc6);
+			// "Log in first" covers. Listening to chat works without a login now,
+			// so don't cover the chat button, the auto-add checkbox or the command field.
+			var needOnline:Array = [needOnlineMc1, needOnlineMc2, needOnlineMc3, needOnlineMc4, needOnlineMc5, needOnlineMc6];
+			for (var i : int = 0; i < needOnline.length; i++) {
+				var cover:MovieClip = needOnline[i];
+				if(cover == null) continue;
+				if(coversChatControls(cover)) {
+					cover.visible = false;
+					cover.mouseEnabled = false;
+					cover.mouseChildren = false;
+				} else {
+					new ViewNeedToBeOnline(screen, cover);
+				}
+			}
 			
 			
 			uiMainMenu = (screen as UI_GiveawayMenu);
 			screen.setNameOfDynamicBtn(addFromListBtn, "Add Manually");
-			screen.setNameOfDynamicBtn(fetchFromIRCBtn, "Add Viewers");
+			screen.setNameOfDynamicBtn(fetchFromIRCBtn, "Listen to\nChat");
 			screen.setNameOfDynamicBtn(addSubsBtn, "Add Subs");
 			screen.setNameOfDynamicBtn(removeSubBtn, "Remove\nSubs");
 			screen.setNameOfDynamicBtn(keepOnlySubBtn, "Remove\nnon-subs");
@@ -187,55 +195,55 @@ package com.giveawaytool.ui.views {
 			screen.doBtnPressAnim(addFromListBtn);
 		}
 		
+		// "Add Viewers" used Twitch's list of chatters, which Twitch shut down in 2023.
+		// The button now connects to a channel's chat, and everyone who types the
+		// giveaway command (the field next to "auto add") is added to the list.
 		private function onIRC() : void {
 			if(uiMainMenu.viewGiveaway.viewNameList.isLoading()) return ;
-			popupInsert = UIPopupInsert.createInsertOne("Enter Channel Name", new Callback(onIRCInput, this, null), null);
-			if(TwitchConnection.instance.isLoggedIn) {
-				popupInsert.inputTxt.text = TwitchConnection.getNameOfAccount();
-			} else {
-				popupInsert.inputTxt.text = MetaGameProgress.instance.metaGiveawayConfig.channelToLoad;
-			}
 			screen.doBtnPressAnim(fetchFromIRCBtn);
+			if(TwitchConnection.isLoggedIn()) {
+				// Logged in: the app already listens to your own chat.
+				UI_Menu.instance.logicNotification.logicListenToChat.quickConnect();
+				startAutoAdd(TwitchConnection.getNameOfAccount());
+				return ;
+			}
+			popupInsert = UIPopupInsert.createInsertOne("Enter Channel Name", new Callback(onIRCInput, this, null), null);
+			popupInsert.inputTxt.text = MetaGameProgress.instance.metaGiveawayConfig.channelToLoad;
 		}
 
 		private function onIRCInput() : void {
-			var channelName:String = popupInsert.inputTxt.text;
-			if(channelName != "") {
-				loadDataFromChannel(channelName);		
-				MetaGameProgress.instance.metaGiveawayConfig.channelToLoad = channelName;	
-				MetaGameProgress.instance.saveToLocal();
-			}
+			var channelName:String = LogicTwitchChat.cleanChannelName(popupInsert.inputTxt.text);
+			if(channelName == "") return ;
+			MetaGameProgress.instance.metaGiveawayConfig.channelToLoad = channelName;
+			MetaGameProgress.instance.saveToLocal();
+			UI_Menu.instance.logicNotification.logicListenToChat.connectAnonymous(channelName);
+			startAutoAdd(channelName);
 		}
-		
-		private function loadDataFromChannel(channelName:String):void {
-			DataManager.loadExternalNames(channelName, new Callback(onDataLoaded, this, [channelName]), new Callback(onDataLoadedError, this, null));
-			uiMainMenu.viewGiveaway.viewNameList.showLoading(true);
-			refresh();
+
+		private function startAutoAdd(channelName:String):void {
+			MetaGameProgress.instance.metaGiveawayConfig.autoChatAdd = true;
+			MetaGameProgress.instance.saveToLocal();
+			var cmd:String = MetaGameProgress.instance.metaGiveawayConfig.autoChatAddCmd;
+			var how:String = (cmd == null || cmd == "") ? "Everyone who chats" : "Viewers who type " + cmd;
+			UI_PopUp.createOkOnly("Listening to #" + channelName + "'s chat.\n" + how + " are added to the list.", null);
+			UIBase.manager.refresh();
 		}
-		
+
 		public function cancelLoading():void {
-			DataManager.cancel();
 			uiMainMenu.viewGiveaway.viewNameList.showLoading(false);
 			refresh();
 		}
 
-		private function onDataLoaded(channelName:String) : void {
-			var obj:Object = JSON.parse(DataManager.loadedData);
-		   	var arrayOfNames:Array = obj.chatters.viewers;
-			var arrayOfMods:Array = obj.chatters.moderators;
-			
-			arrayOfNames = arrayOfNames.concat(arrayOfMods);
-			removeNameFromList(arrayOfNames, channelName);
-			
-			MetaGameProgress.instance.metaGiveawayConfig.addListInParticipants(arrayOfNames, false);
-			
-			uiMainMenu.viewGiveaway.viewNameList.showLoading(false);
-			uiMainMenu.viewGiveaway.viewNameList.setNames(MetaGameProgress.instance.metaGiveawayConfig.participants);
-			MetaGameProgress.instance.metaGiveawayConfig.moderators = arrayOfMods;
-			uiMainMenu.viewGiveaway.viewNameList.refresh();
-			refresh();
+		private function coversChatControls(cover:DisplayObject):Boolean {
+			var area:Rectangle = cover.getBounds(visual);
+			var controls:Array = [fetchFromIRCBtn, autoAddBtn, chatCmdTxt];
+			for (var i : int = 0; i < controls.length; i++) {
+				var control:DisplayObject = controls[i];
+				if(control != null && area.intersects(control.getBounds(visual))) return true;
+			}
+			return false;
 		}
-		
+
 		private function removeNameFromList(list:Array, name:String):void {
 			for (var i : int = 0; i < list.length; i++) {
 				var crnt:String = list[i];
@@ -246,12 +254,6 @@ package com.giveawaytool.ui.views {
 			}
 		}
 
-		private function onDataLoadedError() : void {
-			uiMainMenu.viewGiveaway.viewNameList.showLoading(false);
-			refresh();
-			UI_PopUp.createOkOnly("Oops, can't retrieve data from " + popupInsert.inputTxt.text + "'s Twitch Channel.", null);
-		}
-		
 		private function onAddFromListInput() : void {
 			var listNames:String = popupInsert.inputTxt.text;
 			uiMainMenu.viewGiveaway.viewNameList.setNames(nameToArray(listNames));
@@ -299,7 +301,7 @@ package com.giveawaytool.ui.views {
 		override public function refresh() : void {
 			super.refresh();
 			addFromListBtn.selectIfBoolean(uiMainMenu.viewGiveaway.viewNameList.isLoading());
-			fetchFromIRCBtn.selectIfBoolean(uiMainMenu.viewGiveaway.viewNameList.isLoading());
+			fetchFromIRCBtn.selectIfBoolean(uiMainMenu.viewGiveaway.viewNameList.isLoading() || isListeningToChat());
 			addSubsBtn.selectIfBoolean(uiMainMenu.viewGiveaway.viewNameList.isLoading());
 			keepOnlySubBtn.selectIfBoolean(uiMainMenu.viewGiveaway.viewNameList.isLoading());
 			addModBtn.selectIfBoolean(uiMainMenu.viewGiveaway.viewNameList.isLoading());
@@ -309,6 +311,12 @@ package com.giveawaytool.ui.views {
 			chatCmdTxt.text = MetaGameProgress.instance.metaGiveawayConfig.autoChatAddCmd;
 		}
 		
+		private function isListeningToChat():Boolean {
+			if(UI_Menu.instance == null || UI_Menu.instance.logicNotification == null) return false;
+			var chat:LogicTwitchChat = UI_Menu.instance.logicNotification.logicListenToChat;
+			return chat != null && chat.isConnected() && MetaGameProgress.instance.metaGiveawayConfig.autoChatAdd;
+		}
+
 		static private function hasInstanceOf(str:String, msg:String):Boolean {
 			 return (str.indexOf(msg) != -1);
 		}

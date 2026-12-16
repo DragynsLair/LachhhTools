@@ -1,6 +1,6 @@
 package com.giveawaytool.ui {
 	import com.TwitchLachhhIsLiveSimpleCheckUp;
-	import air.update.utils.VersionUtils;
+	import com.lachhh.flash.AppVersion;
 
 	import com.lachhh.lachhhengine.VersionInfo;
 	import com.lachhh.lachhhengine.ui.UIBase;
@@ -42,7 +42,7 @@ package com.giveawaytool.ui {
 
 		override public function refresh() : void {
 			super.refresh();
-			versionTxt.text = "v" + VersionUtils.getApplicationVersion();
+			versionTxt.text = "v" + AppVersion.getApplicationVersion();
 			liveMc.visible = TwitchLachhhIsLiveSimpleCheckUp.isLachhLive;
 		}
 

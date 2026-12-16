@@ -8,6 +8,7 @@ package com.giveawaytool.components {
 	import com.giveawaytool.io.twitch.TwitchConnection;
 	import com.giveawaytool.meta.MetaIRCConnection;
 	import com.lachhh.io.Callback;
+	import com.lachhh.lachhhengine.VersionInfo;
 	import com.lachhh.lachhhengine.components.ActorComponent;
 
 	/**
@@ -19,6 +20,7 @@ package com.giveawaytool.components {
 		public var callbackOnFailedGroup:CallbackGroup;
 		public var callbackMsgReceived:CallbackGroup;
 		public var lastMsgReceived:MetaIRCMessage;
+		private var isAnonymousConnection:Boolean = false;
 		
 		public function LogicTwitchChat() {
 			super();
@@ -28,14 +30,61 @@ package com.giveawaytool.components {
 		}
 		
 		public function quickConnect():void {
-			if(!TwitchConnection.instance.isConnected()) return ;
-			connect("oauth:" + TwitchConnection.instance.accessToken);	
+			if(TwitchConnection.instance != null && TwitchConnection.instance.isConnected()) {
+				connect("oauth:" + TwitchConnection.instance.accessToken);
+				return ;
+			}
+			// Not logged in to Twitch: read the giveaway channel's chat anonymously instead.
+			var channel:String = getSavedChannel();
+			if(channel != "") connectAnonymous(channel);
+		}
+
+		/**
+		 * Reads a channel's chat without logging in ("justinfan" accounts are Twitch's read-only guests).
+		 * Enough for giveaway entries, the countdown claim, and sub/cheer alerts from chat. It can't send messages.
+		 */
+		public function connectAnonymous(channel:String):void {
+			channel = cleanChannelName(channel);
+			if(channel == "") return ;
+			var guest:String = "justinfan" + (10000 + Math.floor(Math.random()*80000));
+			var metaconnect:MetaIRCConnection = new MetaIRCConnection(channel, "SCHMOOPIIE");
+			metaconnect.userName = guest;
+			startBot(metaconnect, true);
+		}
+
+		static public function getSavedChannel():String {
+			var channel:String = cleanChannelName(MetaGameProgress.instance.metaGiveawayConfig.channelToLoad);
+			if(channel == VersionInfo.DEFAULT_CHANNEL.toLowerCase()) return "";
+			return channel;
+		}
+
+		static public function cleanChannelName(s:String):String {
+			if(s == null) return "";
+			s = s.replace(/^\s+|\s+$/g, "").toLowerCase();
+			var i:int = s.lastIndexOf("/");
+			if(i != -1) s = s.substr(i+1); // accept twitch.tv/name links
+			if(s.charAt(0) == "#") s = s.substr(1);
+			return s;
+		}
+
+		public function isAnonymous():Boolean {
+			return isAnonymousConnection;
+		}
+
+		public function getChannelName():String {
+			if(simpleIRCBot == null) return "";
+			return simpleIRCBot.metaIRCConnection.channelName;
 		}
 		
 		public function connect(oauth:String):void {
 			var nameOfAccount:String = TwitchConnection.getNameOfAccount();
 			var metaconnect:MetaIRCConnection = new MetaIRCConnection(nameOfAccount, oauth);
+			startBot(metaconnect, false);
+		}
+
+		private function startBot(metaconnect:MetaIRCConnection, anonymous:Boolean):void {
 			disconnect();
+			isAnonymousConnection = anonymous;
 			traceLog("Connecting to chat...");
 			simpleIRCBot = new SimpleIRCBot(metaconnect);
 			simpleIRCBot.callbackOnConnected = new Callback(onConnectSuccess, this, null);
@@ -52,8 +101,10 @@ package com.giveawaytool.components {
 		}
 
 		private function onConnectSuccess() : void {
-			MetaGameProgress.instance.metaTwitchConnection.chatIRCoauth = simpleIRCBot.metaIRCConnection.auth;
-			MetaGameProgress.instance.saveToLocal();
+			if(!isAnonymousConnection) {
+				MetaGameProgress.instance.metaTwitchConnection.chatIRCoauth = simpleIRCBot.metaIRCConnection.auth;
+				MetaGameProgress.instance.saveToLocal();
+			}
 			simpleIRCBot.callbackMsgReceived.addCallback(new Callback(onMsg, this, null));
 			callbackOnConnectGroup.call();
 			UIBase.manager.refresh();

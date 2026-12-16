@@ -10,6 +10,7 @@
 	import flash.events.SecurityErrorEvent;
 	import flash.events.TimerEvent;
 	import flash.net.Socket;
+	import flash.utils.ByteArray;
 	import flash.utils.Timer;
 	
 	/*
@@ -48,7 +49,7 @@
 		//private const OATHTOKEN:String = VersionInfoDONTSTREAMTHIS.IRC_AUTH;
 		
 		// should be no need to change the server. I guess this can connect to different IRC servers
-		private const SERVER:String = "irc.twitch.tv"; //"irc.twitch.tv"
+		private const SERVER:String = "irc.chat.twitch.tv"; // irc.twitch.tv is the old name
 		
 		private var sock : Socket;
 		public var metaIRCConnection : MetaIRCConnection;
@@ -58,6 +59,7 @@
 		
 		private var messagesSent:int = 0;
 		private var messageQueue:Array = new Array();
+		private var receiveBuffer:ByteArray = new ByteArray();
 		
 		public var callbackMsgReceived:CallbackGroup ;
 		public var callbackOnConnected:Callback ;
@@ -101,18 +103,18 @@
 		
 		public function LogInToChat():void{
 			trace("logging in");
-			SayNoDelay("USER " + metaIRCConnection.userName);
+			// Ask for tags before joining, so every message comes with them.
+			SayNoDelay("CAP REQ :twitch.tv/tags twitch.tv/commands twitch.tv/membership");
 			SayNoDelay("PASS " + metaIRCConnection.auth);
 			SayNoDelay("NICK " + metaIRCConnection.userName);
 			SayNoDelay("JOIN #" + metaIRCConnection.channelName);
-			SayNoDelay("CAP REQ :twitch.tv/tags twitch.tv/commands twitch.tv/membership");
 			//SayToChannel("AS3 bot reporting for duty.");
 		}
 		
 		public function SayNoDelay(msg:String):void {
 			trace(msg);
 			messagesSent++;
-			sock.writeUTFBytes(msg + '\n');
+			sock.writeUTFBytes(msg + '\r\n');
 			sock.flush();
 		}
 		
@@ -145,18 +147,27 @@
 		}
 		
 		public function OnRecieveMessage(event:ProgressEvent):void{
-			var str:String = sock.readUTFBytes(sock.bytesAvailable);
-			
-			var messages:Array = str.split("\n");
-			
-			var i:int;
-			for(i = 0; i < 5; i++){
-				if(messages[i] == null){continue;}
-				trace(messages[i]);
-				HandleMessage(messages[i]);
+			// Data can stop in the middle of a line (or of a UTF-8 character), so keep
+			// the bytes until a full line has arrived, then handle every line.
+			// (It used to handle only the first 5 lines of each packet, losing messages in busy chats.)
+			receiveBuffer.position = receiveBuffer.length;
+			sock.readBytes(receiveBuffer, receiveBuffer.length, sock.bytesAvailable);
+			var lineStart:int = 0;
+			for (var i:int = 0; i < receiveBuffer.length; i++) {
+				if(receiveBuffer[i] != 10) continue;
+				receiveBuffer.position = lineStart;
+				var line:String = receiveBuffer.readUTFBytes(i - lineStart);
+				lineStart = i + 1;
+				if(line.charAt(line.length - 1) == "\r") line = line.substr(0, line.length - 1);
+				if(line == "") continue;
+				HandleMessage(line);
 			}
-			
-
+			var rest:ByteArray = new ByteArray();
+			if(lineStart < receiveBuffer.length) {
+				receiveBuffer.position = lineStart;
+				receiveBuffer.readBytes(rest, 0, receiveBuffer.length - lineStart);
+			}
+			receiveBuffer = rest;
 		}
 		
 		public function HandleMessage(msg:String):void{
